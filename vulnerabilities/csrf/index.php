@@ -51,7 +51,7 @@ $page[ 'body' ] .= "
 		<div id=\"test_credentials\">
 			".$testCredentials ."
 		</div><br />
-		<form action=\"#\" method=\"GET\">";
+		<form action=\"#\" method=\"" . ($vulnerabilityFile === 'low.php' ? 'POST' : 'GET') . "\">";
 
 if( $vulnerabilityFile == 'impossible.php' ) {
 	$page[ 'body' ] .= "
@@ -67,6 +67,10 @@ $page[ 'body' ] .= "
 			<br />
 			<input type=\"submit\" value=\"Change\" name=\"Change\">\n";
 
+if ($vulnerabilityFile === 'low.php') {
+    $page['body'] .= " <input type='hidden' name='csrf_low_token' value='" .
+        htmlspecialchars($_SESSION['csrf_low_token'], ENT_QUOTES, 'UTF-8') . "' />";
+}
 if( $vulnerabilityFile == 'high.php' || $vulnerabilityFile == 'impossible.php' )
 	$page[ 'body' ] .= "			" . tokenField();
 
