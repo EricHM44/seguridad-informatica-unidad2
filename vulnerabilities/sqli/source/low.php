@@ -1,56 +1,96 @@
+
 <?php
 
-if( isset( $_REQUEST[ 'Submit' ] ) ) {
-	// Get input
-	$id = $_REQUEST[ 'id' ];
+if (isset($_GET['Submit'])) {
+    $id = $_GET['id'] ?? '';
 
-	switch ($_DVWA['SQLI_DB']) {
-		case MYSQL:
-			// Check database
-			$query  = "SELECT first_name, last_name FROM users WHERE user_id = '$id';";
-			$result = mysqli_query($GLOBALS["___mysqli_ston"],  $query ) or die( '<pre>' . ((is_object($GLOBALS["___mysqli_ston"])) ? mysqli_error($GLOBALS["___mysqli_ston"]) : (($___mysqli_res = mysqli_connect_error()) ? $___mysqli_res : false)) . '</pre>' );
+    // Aceptar exclusivamente identificadores numericos positivos.
+    if (!is_string($id) ||
+        !preg_match('/^[1-9][0-9]{0,9}$/D', $id)) {
 
-			// Get results
-			while( $row = mysqli_fetch_assoc( $result ) ) {
-				// Get values
-				$first = $row["first_name"];
-				$last  = $row["last_name"];
+        $html .= '<pre>ID invalido</pre>';
 
-				// Feedback for end user
-				$html .= "<pre>ID: {$id}<br />First name: {$first}<br />Surname: {$last}</pre>";
-			}
+    } else {
+        $userId = (int) $id;
 
-			mysqli_close($GLOBALS["___mysqli_ston"]);
-			break;
-		case SQLITE:
-			global $sqlite_db_connection;
+        // Escapar siempre la informacion antes de mostrarla.
+        $mostrarUsuario = function ($first, $last) use (&$html, $userId) {
+            $firstSeguro = htmlspecialchars(
+                $first, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'
+            );
 
-			#$sqlite_db_connection = new SQLite3($_DVWA['SQLITE_DB']);
-			#$sqlite_db_connection->enableExceptions(true);
+            $lastSeguro = htmlspecialchars(
+                $last, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'
+            );
 
-			$query  = "SELECT first_name, last_name FROM users WHERE user_id = '$id';";
-			#print $query;
-			try {
-				$results = $sqlite_db_connection->query($query);
-			} catch (Exception $e) {
-				echo 'Caught exception: ' . $e->getMessage();
-				exit();
-			}
+            $html .= "<pre>ID: {$userId}<br />" .
+                     "First name: {$firstSeguro}<br />" .
+                     "Surname: {$lastSeguro}</pre>";
+        };
 
-			if ($results) {
-				while ($row = $results->fetchArray()) {
-					// Get values
-					$first = $row["first_name"];
-					$last  = $row["last_name"];
+        switch ($_DVWA['SQLI_DB']) {
 
-					// Feedback for end user
-					$html .= "<pre>ID: {$id}<br />First name: {$first}<br />Surname: {$last}</pre>";
-				}
-			} else {
-				echo "Error in fetch ".$sqlite_db->lastErrorMsg();
-			}
-			break;
-	} 
+            case MYSQL:
+                $conexion = $GLOBALS["___mysqli_ston"];
+
+                // Consulta parametrizada: no concatenar entradas.
+                $stmt = mysqli_prepare(
+                    $conexion,
+                    "SELECT first_name, last_name
+                     FROM users WHERE user_id = ?"
+                );
+
+                if ($stmt === false) {
+                    $html .= '<pre>Error al preparar la consulta</pre>';
+                    break;
+                }
+
+                mysqli_stmt_bind_param($stmt, "i", $userId);
+                mysqli_stmt_execute($stmt);
+                mysqli_stmt_bind_result($stmt, $first, $last);
+
+                while (mysqli_stmt_fetch($stmt)) {
+                    $mostrarUsuario($first, $last);
+                }
+
+                mysqli_stmt_close($stmt);
+                mysqli_close($conexion);
+                break;
+
+            case SQLITE:
+                global $sqlite_db_connection;
+
+                $stmt = $sqlite_db_connection->prepare(
+                    "SELECT first_name, last_name
+                     FROM users WHERE user_id = :id"
+                );
+
+                if ($stmt === false) {
+                    $html .= '<pre>Error al preparar la consulta</pre>';
+                    break;
+                }
+
+                $stmt->bindValue(
+                    ':id', $userId, SQLITE3_INTEGER
+                );
+
+                $resultado = $stmt->execute();
+
+                if ($resultado !== false) {
+                    while ($fila = $resultado->fetchArray(SQLITE3_ASSOC)) {
+                        $mostrarUsuario(
+                            $fila['first_name'],
+                            $fila['last_name']
+                        );
+                    }
+
+                    $resultado->finalize();
+                }
+
+                $stmt->close();
+                break;
+        }
+    }
 }
 
 ?>
